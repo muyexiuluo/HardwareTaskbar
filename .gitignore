@@ -3,8 +3,9 @@ bin/
 obj/
 *.user
 
-# 运行日志
+# 运行日志与探针截图
 launch-*.log
+launch-*.png
 tb_probe.log
 launch-error.log
 selftest.log

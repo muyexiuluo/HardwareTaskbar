@@ -331,9 +331,10 @@ public partial class MainWindow : Window
         // 高度由内容自适应（WidthAndHeight），垂直居中于任务栏条内
         double winW = ActualWidth > 0 ? ActualWidth : 200;
         double winH = ActualHeight > 0 ? ActualHeight : 36;
-        // 任务栏条内右对齐，紧贴托盘区（2026-09-04 老大要求：右缘贴系统托盘“向上箭头”，
-        // 间隙 = 1 个字符宽，随字号缩放；TrayNotifyWnd 左缘即箭头位置，实测箭头非独立 HWND）
-        double gap = _vm != null && _vm.FontSize > 0 ? _vm.FontSize : 13;
+        // 任务栏条内右对齐，紧贴托盘区（2026-09-04 老大要求：右缘贴系统托盘“向上箭头”；
+        // 2026-10-24 老大要求再缩进 2 个汉字宽，随字号缩放：旧 gap=1字 → 新 gap=-1字，
+        // 窗口是 AllowsTransparency 透明窗，伸入托盘区的一截是透明像素，点击可穿透，无副作用）
+        double gap = _vm != null && _vm.FontSize > 0 ? -_vm.FontSize : 0;
         double x = anchorLeft - winW - gap;
         double y = taskbarAtBottom ? (tbTop + (tbH - winH) / 2) : (r.Bottom / tbDpi - tbH + (tbH - winH) / 2);
 

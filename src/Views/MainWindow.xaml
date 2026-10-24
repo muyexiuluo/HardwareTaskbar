@@ -49,20 +49,24 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 行 1：GPU0 + CPU + 下载 -->
+        <!-- 2026-10-24 单卡折叠（第三版定版）：单卡/双卡共用同一套 5 列网格，
+             CPU/CPU温度（col3）与 下载/上传（col4）恒对齐；
+             单卡时行1 col0 只放显存，行2 col0 放 温度+利用率 紧凑整块（列宽按两行最大值，
+             较窄一侧到 CPU 之间留少量空隙——老大允许的 PS 图3 效果） -->
+        <!-- 行 1：GPU 区（col0-2）+ CPU + 下载 -->
         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu0, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="显卡: 1" Style="{StaticResource Label}"/>
+                    Visibility="{Binding ShowAnyGpu, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding TopGpuLabel}" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopGpuValue}" Style="{StaticResource Value}"/>
         </StackPanel>
         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu0, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding GpuDual, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="温度:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopTempValue}" Style="{StaticResource Value}"
                        Foreground="{Binding TopTempColor}"/>
         </StackPanel>
         <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu0, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding GpuDual, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="利用率:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopUtilValue}" Style="{StaticResource Value}"/>
         </StackPanel>
@@ -78,20 +82,28 @@
                        Foreground="{Binding TopDownColor}"/>
         </StackPanel>
 
-        <!-- 行 2：GPU1 + CPU温度 + 上传 -->
+        <!-- 行 2：GPU 区（col0-2）+ CPU温度 + 上传 -->
         <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu1, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="显卡: 2" Style="{StaticResource Label}"/>
+                    Visibility="{Binding GpuDual, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding BotGpuLabel}" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotGpuValue}" Style="{StaticResource Value}"/>
         </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,0,6,0"
+                    Visibility="{Binding GpuSingle, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="温度:" Style="{StaticResource Label}"/>
+            <TextBlock Text="{Binding BotRow2TempValue}" Style="{StaticResource Value}"
+                       Foreground="{Binding BotRow2TempColor}"/>
+            <TextBlock Text="利用率:" Style="{StaticResource Label}" Margin="6,0,0,0"/>
+            <TextBlock Text="{Binding BotRow2UtilValue}" Style="{StaticResource Value}"/>
+        </StackPanel>
         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu1, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding GpuDual, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="温度:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotTempValue}" Style="{StaticResource Value}"
                        Foreground="{Binding BotTempColor}"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Margin="0,0,6,0"
-                    Visibility="{Binding ShowGpu1, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding GpuDual, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="利用率:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotUtilValue}" Style="{StaticResource Value}"/>
         </StackPanel>
@@ -106,7 +118,6 @@
             <TextBlock Text="上传:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotUpValue}" Style="{StaticResource Value}"
                        Foreground="{Binding BotUpColor}"/>
-            <!-- 网速列不再额外留 2 字符空位（2026-09-04 老大要求按数据收紧，防跳动靠固定宽度已足够） -->
         </StackPanel>
     </Grid>
 </Window>
