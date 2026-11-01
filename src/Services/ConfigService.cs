@@ -24,6 +24,10 @@ public sealed class AppSettings
 
     /// <summary>全屏时隐藏：任何软件/浏览器/游戏全屏（前台窗口覆盖整屏）时，悬浮窗自动隐藏，退出全屏自动恢复。默认 false。</summary>
     public bool HideOnFullscreen { get; set; }
+
+    /// <summary>全屏态下拖动后的最后位置（DIP 虚拟屏幕坐标，2026-11-01）；null = 从未拖过（旧配置文件无此字段）。</summary>
+    public double? FullscreenDragLeft { get; set; }
+    public double? FullscreenDragTop { get; set; }
 }
 
 /// <summary>
@@ -72,14 +76,18 @@ public sealed class ConfigService : IDisposable
     }
 
     /// <summary>保存配置并触发 Changed（立即生效）。</summary>
-    public void Save(AppSettings settings)
+    public void Save(AppSettings settings) => Save(settings, true);
+
+    /// <summary>保存配置；fireEvent=false 用于程序内部自写场景（如拖动位置回写：
+    /// 文件是刚写成功的，不需要触发监听重读，也不会干扰设置窗口同步）。</summary>
+    public void Save(AppSettings settings, bool fireEvent)
     {
         lock (_gate)
         {
             _current = settings;
             SaveLocked(settings);
         }
-        Changed?.Invoke(settings);
+        if (fireEvent) Changed?.Invoke(settings);
     }
 
     private void SaveLocked(AppSettings s)

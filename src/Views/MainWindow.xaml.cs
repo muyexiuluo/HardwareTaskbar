@@ -9,6 +9,7 @@
 //   - "隐身"菜单：勾选=隐藏，取消勾选=显示；隐身态看门狗不定位不强制显示
 //   - 保留：250ms 轮询任务栏矩形、Win+D 最小化恢复、WM_DISPLAYCHANGE、跨屏 DPI 换算
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -84,6 +85,13 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    // 鼠标捕获（全屏拖动用，见 OnLButtonDown 注释）
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetCapture(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
 
     // ---- 被盖检测（2026-09-04：Win11 24H2 任务栏 XAML 岛层在 topmost 组里压住本窗口，
     //      SetWindowPos(HWND_TOPMOST) 抬不过去；唯一可靠恢复 = WPF 重走 Show 路径
@@ -191,6 +199,19 @@ public partial class MainWindow : Window
     /// <summary>"全屏时隐藏"配置开关（由 App 在配置变化时注入，150ms 轮询消费）。</summary>
     public bool HideOnFullscreen { get; set; }
 
+    // ---- 全屏拖动（2026-11-01 老大要求）：全屏 + 不隐藏时窗口可鼠标拖动让开画面，
+    //      拖过的位置写入 hwtb-drag.txt 由 App 合并进 config.json（持久化）；
+    //      下次进全屏从记住位置出现，退出全屏由锚点差值检查自动拉回原位。
+    //      2026-09-04 "任何情况都不允许拖拽" 仅被本场景解禁，非全屏锚定语义不变。----
+    private bool _dragging;
+    private Point _dragGrabOffset; // 按下点相对窗口左上角的偏移（DIP）
+
+    /// <summary>全屏可见态（不隐藏时）：位置由记住的拖动位置接管，可拖动。</summary>
+    public bool FullscreenDragMode => !HideOnFullscreen && FullscreenActive;
+
+    /// <summary>上次拖到的位置（config 注入，DIP 虚拟屏幕坐标；null = 从未拖过）。</summary>
+    public (double X, double Y)? FullscreenDragPos { get; set; }
+
     /// <summary>应处于隐藏态的统一判定（跟随任务栏 OR 全屏隐藏）。
     /// Reposition/BumpTopmost/PulseShow/App 看门狗共用，避免多处判断漂移。</summary>
     private bool ShouldBeHidden => !TaskbarVisible || (HideOnFullscreen && FullscreenActive);
@@ -230,12 +251,18 @@ public partial class MainWindow : Window
             HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
         };
 
-        // 不允许鼠标拖动（老大 2026-09-04 要求：任何情况都不允许拖拽位置）；
-        // 位置由 Reposition 锚定托盘区，托盘"隐身"控制显隐
+        // 非全屏：不允许鼠标拖动（老大 2026-09-04 要求），位置由 Reposition 锚定托盘区；
+        // 全屏+不隐藏：允许拖动（2026-11-01，见 OnLButtonDown 的 FullscreenDragMode 判定）
 
         // 文字右键菜单（2026-09-13 老大要求，与托盘对齐：设置…/隐身/退出，无重置位置）
         BuildContextMenu();
         MouseRightButtonUp += OnRightClick;
+
+        // 全屏拖动（2026-11-01）：事件接线；实际是否允许拖由 OnLButtonDown 里的
+        // FullscreenDragMode 判定（非全屏/隐身一律不动，保持 2026-09-04 语义）
+        MouseLeftButtonDown += OnLButtonDown;
+        MouseMove += OnMouseMove;
+        MouseLeftButtonUp += OnMouseUp;
     }
 
     private void BuildContextMenu()
@@ -337,6 +364,24 @@ public partial class MainWindow : Window
         double gap = _vm != null && _vm.FontSize > 0 ? -_vm.FontSize : 0;
         double x = anchorLeft - winW - gap;
         double y = taskbarAtBottom ? (tbTop + (tbH - winH) / 2) : (r.Bottom / tbDpi - tbH + (tbH - winH) / 2);
+
+        // 全屏+不隐藏（2026-11-01 老大要求）：位置由"记住的拖动位置"接管，不再锚定托盘区。
+        // 有记住位置→停在那里（幂等，每 tick 设同一值零闪烁）；无→走下方默认锚点。
+        // 退出全屏：_lastPos 带着拖动位置，下方锚点差值检查自动拉回任务栏原位。
+        // 2026-11-01 二轮修复：拖动中（_dragging）也必须在本分支 return，不能掉进下方
+        // 默认锚点逻辑——旧版条件 `&& !_dragging` 导致拖动时 150ms tick 每轮把窗口
+        // 拽回托盘锚点，与拖动互相打架 = 老大实测"无法拖动"的根因之一。
+        if (FullscreenDragMode)
+        {
+            if (!_dragging && FullscreenDragPos is { } p)
+            {
+                Left = p.X; Top = p.Y; _lastPos = new Point(p.X, p.Y);
+            }
+            if (Visibility != Visibility.Visible)
+                Visibility = Visibility.Visible;
+            BumpTopmost();
+            return;
+        }
 
         if (_lastPos is null || Math.Abs(_lastPos.Value.X - x) > 0.5 || Math.Abs(_lastPos.Value.Y - y) > 0.5)
         {
@@ -452,6 +497,66 @@ public partial class MainWindow : Window
         if (handle != IntPtr.Zero && GetDpiForWindow(handle, out uint dpiX, out _) == 0)
             return dpiX / 96.0;
         return 1.0;
+    }
+
+    // ---- 全屏拖动鼠标处理（2026-11-01；窗口 WS_EX_NOACTIVATE + 逐像素 alpha：
+    //      只有可见像素处能命中，空白透明区点不到，正好只"抓住窗口本体"拖动）----
+    private void OnLButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // 只在全屏可见态允许拖（非全屏/隐身/隐藏时保持原"不许拖"语义）
+        if (!FullscreenDragMode || _stealth) return;
+        _dragging = true;
+        // 抓取偏移 = 抓取点在窗口坐标系（DIP）内的位置，全程只用窗口相对量：
+        // PointToScreen 在 Per-Monitor V2 下返回物理像素，与 Left/Top（虚拟屏 DIP）不同系，
+        // 混用在非 100% 缩放下拖动不 1:1 跟手。
+        _dragGrabOffset = e.GetPosition(this);
+        // 捕获：本窗口是 AllowsTransparency + WS_EX_NOACTIVATE，Win32 SetCapture 保证
+        // 光标移出窗口后 WM_MOUSEMOVE 仍路由到本窗口（拖动不丢失）
+        var hd = new WindowInteropHelper(this).Handle;
+        if (hd != IntPtr.Zero) SetCapture(hd);
+        CaptureMouse();
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_dragging) return;
+        // 窗口新位置 = 当前位置 + (鼠标窗口内当前位置 - 抓取点窗口内位置)；
+        // 两个量同在窗口 DIP 系，差值直接可用，任意缩放/多显示器都精确跟手
+        Point cur = e.GetPosition(this);
+        double nx = Left + (cur.X - _dragGrabOffset.X);
+        double ny = Top + (cur.Y - _dragGrabOffset.Y);
+        // 夹进虚拟屏幕：防止拖丢（SystemParameters 虚拟屏 = WPF DIP 坐标系）
+        nx = Math.Clamp(nx, SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenWidth - ActualWidth);
+        ny = Math.Clamp(ny, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenHeight - ActualHeight);
+        Left = nx; Top = ny; _lastPos = new Point(nx, ny); // _lastPos 同步，tick 在拖动分支不再动位置
+    }
+
+    private void OnMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        var hu = new WindowInteropHelper(this).Handle;
+        if (hu != IntPtr.Zero) ReleaseCapture();
+        // 立即同步内存记住位置：App 看门狗回写 config 有最长 1s 延迟，
+        // 不同步的话松手后下一次 tick 会用旧位置把窗口拽回去闪一下
+        FullscreenDragPos = (Left, Top);
+        WriteDragPosFile(); // 持久化：App 看门狗消费后合并进 config.json
+    }
+
+    /// <summary>把当前拖动位置写入 hwtb-drag.txt 控制文件（exe 同目录，
+    /// App 的 1s 看门狗消费并合并进 config.json——本进程是提权的，配置落盘统一走 App 侧）。</summary>
+    private void WriteDragPosFile()
+    {
+        try
+        {
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "hwtb-drag.txt"),
+                $"{Left:F1},{Top:F1}");
+        }
+        catch
+        {
+            // 写失败不致命：本次运行内位置仍生效
+        }
     }
 
     private const int WM_DISPLAYCHANGE = 0x007E;

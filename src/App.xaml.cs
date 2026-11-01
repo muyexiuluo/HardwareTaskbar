@@ -92,6 +92,7 @@ public partial class App : System.Windows.Application
                 if (_monitor != null) _monitor.RefreshIntervalMs = cfg.RefreshInterval;
                 _vm?.ApplySettings(cfg);
                 if (_window != null) _window.HideOnFullscreen = cfg.HideOnFullscreen; // 2026-09-23：全屏隐藏开关注入（150ms 轮询消费）
+                if (_window != null) InjectDragPos(_window, cfg); // 2026-11-01：全屏拖动记住位置注入
                 _settingsWindow?.SyncFrom(cfg);
             });
 
@@ -100,6 +101,7 @@ public partial class App : System.Windows.Application
         _vm.ApplySettings(_config.Current);
         _window = new MainWindow(_vm);
         _window.HideOnFullscreen = _config.Current.HideOnFullscreen; // 2026-09-23：初始值（配置变化时另行注入）
+        InjectDragPos(_window, _config.Current); // 2026-11-01：初始值
         // 文字右键菜单接线（2026-09-13：与托盘共用同一套状态/入口）
         _window.OpenSettingsRequested += () => Dispatcher.BeginInvoke(new Action(OpenSettings));
         _window.ExitRequested += () => Dispatcher.BeginInvoke(new Action(ExitApp));
@@ -174,6 +176,28 @@ public partial class App : System.Windows.Application
                         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "launch-exit.log"),
                             $"[{DateTime.Now:HH:mm:ss}] exit via hwtb-ctrl.cmd");
                         Dispatcher.BeginInvoke(new Action(ExitApp));
+                    }
+                }
+            }
+            catch { }
+            // 全屏拖动位置回写（2026-11-01）：MainWindow 拖完写 hwtb-drag.txt（"x,y" DIP），
+            // 看门狗消费并合并进 config.json 持久化（提权进程自写配置，不走外部监听）
+            try
+            {
+                string drag = Path.Combine(AppContext.BaseDirectory, "hwtb-drag.txt");
+                if (File.Exists(drag))
+                {
+                    string content = File.ReadAllText(drag).Trim();
+                    File.Delete(drag);
+                    var parts = content.Split(',');
+                    if (parts.Length == 2
+                        && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double dx)
+                        && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double dy))
+                    {
+                        var cfg = _config.Current;
+                        cfg.FullscreenDragLeft = dx;
+                        cfg.FullscreenDragTop = dy;
+                        _config.Save(cfg); // 触发 Changed → 注入窗口（当前窗口位置不变，_lastPos 已同步）
                     }
                 }
             }
@@ -504,6 +528,15 @@ public partial class App : System.Windows.Application
     private static extern bool CtrlIsWindowVisible(IntPtr h);
     [DllImport("user32.dll")]
     private static extern bool CtrlGetWindowRect(IntPtr h, out int l, out int t, out int r, out int b);
+    /// <summary>把 config 里的全屏拖动记住位置注入窗口（null = 从未拖过）。</summary>
+    private static void InjectDragPos(MainWindow w, AppSettings cfg)
+    {
+        if (cfg.FullscreenDragLeft is double x && cfg.FullscreenDragTop is double y)
+            w.FullscreenDragPos = (x, y);
+        else
+            w.FullscreenDragPos = null;
+    }
+
     private void ExitApp()
     {
         _exiting = true;
