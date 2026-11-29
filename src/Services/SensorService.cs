@@ -25,12 +25,18 @@ public sealed class SensorService : IDisposable
     private readonly IHardware? _cpu;
     private readonly ISensor? _packageTempSensor;
     private readonly NetworkMonitor _network = new();
+    private readonly IHardware? _memory;
+    // 物理内存传感器（2026-11-29 修正）：必须按 Index 精确选中 TotalMemory 的 idx0/idx1；
+    // 同名 "Memory Used" 在 VirtualMemory（已提交 165/236，含页文件）上还有 idx2，
+    // 老版按名 FirstOrDefault 正好抓错到虚拟内存（老大 11-29 实测 165/236 根因）。
+    private readonly ISensor? _memoryUsedSensor;   // "Memory Used" idx0（GiB，物理已用）
+    private readonly ISensor? _memoryAvailSensor;  // "Memory Available" idx1（GiB，物理可用）
     private readonly object _gate = new();
 
     private SensorService()
     {
-        // LHM：Computer 只创建一次（规则 7）。只开 CPU（温度），其余控制器全关，启动快。
-        _computer = new Computer { IsCpuEnabled = true };
+        // LHM：Computer 只创建一次（规则 7）。开 CPU（温度）+ Memory（内存占用，2026-11-29 老大要求新增），其余控制器全关，启动快。
+        _computer = new Computer { IsCpuEnabled = true, IsMemoryEnabled = true };
         _computer.Open();
 
         foreach (var hw in _computer.Hardware)
@@ -43,6 +49,20 @@ public sealed class SensorService : IDisposable
                         s.SensorType == SensorType.Temperature &&
                         s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase));
                 break;
+            }
+        }
+
+        // 内存控制器（2026-11-29 新增，同日修正）：只认 TotalMemory 的 idx0/idx1（物理），
+        // 不碰虚拟内存（已提交）那对同名传感器；遍历完不提前 break，防 VirtualMemory 在前时抓错。
+        foreach (var hw in _computer.Hardware)
+        {
+            if (hw.HardwareType != HardwareType.Memory) continue;
+            foreach (var s in hw.Sensors)
+            {
+                if (s.SensorType != SensorType.Data) continue;
+                if (_memory is null && s.Index == 0 && s.Name == "Memory Used") _memory = hw;
+                if (_memoryUsedSensor is null && s.Index == 0 && s.Name == "Memory Used") _memoryUsedSensor = s;
+                else if (_memoryAvailSensor is null && s.Index == 1 && s.Name.Contains("Available", StringComparison.OrdinalIgnoreCase)) _memoryAvailSensor = s;
             }
         }
 
@@ -61,6 +81,7 @@ public sealed class SensorService : IDisposable
 
         double? cpuUsage = _cpuUsage.Read() is { } u ? (double?)u : null;
         double? cpuTemp = ReadCpuPackageTemperature();
+        (double? memUsed, double? memTotal) = ReadMemory();
 
         var (down, up, _) = _network.Read();
 
@@ -68,6 +89,8 @@ public sealed class SensorService : IDisposable
         {
             CpuUsage = cpuUsage,
             CpuTemperature = cpuTemp,
+            MemoryUsedGb = memUsed,
+            MemoryTotalGb = memTotal,
             DownloadSpeed = down,
             UploadSpeed = up,
             Gpus = gpus,
@@ -86,6 +109,20 @@ public sealed class SensorService : IDisposable
             var value = _packageTempSensor.Value;
             // 合理性范围检查：超出即视为无效，返回 null（规则 5：禁止显示 0℃）
             return value is > 0 and < 125 ? (double?)value : null;
+        }
+    }
+
+    /// <summary>读物理内存：Used=idx0，Total=idx0+idx1（与任务管理器"使用中/总量"同口径）；失败 → (null,null)。</summary>
+    private (double? Used, double? Total) ReadMemory()
+    {
+        lock (_gate)
+        {
+            if (_memory is null || _memoryUsedSensor is null || _memoryAvailSensor is null)
+                return (null, null);
+            _memory.Update();
+            double? used = _memoryUsedSensor.Value is > 0 and var u ? (double?)u : null;
+            double? avail = _memoryAvailSensor.Value is > 0 and var a ? (double?)a : null;
+            return (used, used is not null && avail is not null ? used + avail : null);
         }
     }
 

@@ -13,6 +13,8 @@ public sealed class AppSettings
 
     public bool ShowGpu0 { get; set; } = true;
     public bool ShowGpu1 { get; set; } = true;
+    /// <summary>内存列（2026-11-29 新增：行1 百分比，行2 已用/总量）。</summary>
+    public bool ShowMemory { get; set; } = true;
     public bool ShowCpu { get; set; } = true;
     public bool ShowNetwork { get; set; } = true;
 

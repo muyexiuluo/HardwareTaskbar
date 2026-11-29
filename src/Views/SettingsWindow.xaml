@@ -27,6 +27,7 @@
         <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,12">
             <CheckBox x:Name="ChkGpu0" Content="GPU0" IsChecked="True" Margin="0,0,16,0"/>
             <CheckBox x:Name="ChkGpu1" Content="GPU1" IsChecked="True" Margin="0,0,16,0"/>
+            <CheckBox x:Name="ChkMemory" Content="内存" IsChecked="True" Margin="0,0,16,0"/>
             <CheckBox x:Name="ChkCpu" Content="CPU" IsChecked="True" Margin="0,0,16,0"/>
             <CheckBox x:Name="ChkNet" Content="网络" IsChecked="True"/>
         </StackPanel>

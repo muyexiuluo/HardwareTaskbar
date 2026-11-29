@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
             RefreshInterval = current.RefreshInterval,
             ShowGpu0 = current.ShowGpu0,
             ShowGpu1 = current.ShowGpu1,
+            ShowMemory = current.ShowMemory,
             ShowCpu = current.ShowCpu,
             ShowNetwork = current.ShowNetwork,
             FontSize = current.FontSize,
@@ -32,6 +33,7 @@ public partial class SettingsWindow : Window
         TxtRefresh.Text = _draft.RefreshInterval.ToString();
         ChkGpu0.IsChecked = _draft.ShowGpu0;
         ChkGpu1.IsChecked = _draft.ShowGpu1;
+        ChkMemory.IsChecked = _draft.ShowMemory;
         ChkCpu.IsChecked = _draft.ShowCpu;
         ChkNet.IsChecked = _draft.ShowNetwork;
         SldFont.Value = _draft.FontSize;
@@ -47,6 +49,7 @@ public partial class SettingsWindow : Window
         _draft.RefreshInterval = current.RefreshInterval;
         _draft.ShowGpu0 = current.ShowGpu0;
         _draft.ShowGpu1 = current.ShowGpu1;
+        _draft.ShowMemory = current.ShowMemory;
         _draft.ShowCpu = current.ShowCpu;
         _draft.ShowNetwork = current.ShowNetwork;
         _draft.FontSize = current.FontSize;
@@ -66,6 +69,7 @@ public partial class SettingsWindow : Window
         _draft.RefreshInterval = interval;
         _draft.ShowGpu0 = ChkGpu0.IsChecked == true;
         _draft.ShowGpu1 = ChkGpu1.IsChecked == true;
+        _draft.ShowMemory = ChkMemory.IsChecked == true;
         _draft.ShowCpu = ChkCpu.IsChecked == true;
         _draft.ShowNetwork = ChkNet.IsChecked == true;
         _draft.FontSize = SldFont.Value;

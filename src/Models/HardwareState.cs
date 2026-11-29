@@ -19,6 +19,16 @@ public sealed class HardwareState
     /// <summary>上传速度（字节/秒），由差值计算。</summary>
     public double UploadSpeed { get; init; }
 
+    /// <summary>已用物理内存 GiB；null = 读取失败。</summary>
+    public double? MemoryUsedGb { get; init; }
+
+    /// <summary>总物理内存 GiB；null = 读取失败。</summary>
+    public double? MemoryTotalGb { get; init; }
+
+    /// <summary>内存占用率 0-100（由 Used/Total 算出）；任一源为 null 则 null。</summary>
+    public double? MemoryUsage =>
+        MemoryUsedGb is { } u && MemoryTotalGb is > 0 and { } t ? u / t * 100.0 : null;
+
     /// <summary>全部 GPU（按 UUID 排序，Slot 从 0 起）。</summary>
     public IReadOnlyList<GpuState> Gpus { get; init; } = Array.Empty<GpuState>();
 

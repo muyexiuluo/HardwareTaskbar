@@ -1,7 +1,7 @@
 // 由 大龙虾 于 2026-09-04 创建，用于 HardwareTaskbar 主悬浮窗 ViewModel
 // 2026-09-04 恢复旧版款式（老大 18:04 明确要求）：双行五列——
-//   行1: 显卡: 1  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU: x%   下载: ↓xxKB/s
-//   行2: 显卡: 2  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU温度: xx°C 上传: ↑xxKB/s
+//   行1: 显卡: 0  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU: x%   下载: ↓xxKB/s
+//   行2: 显卡: 1  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU温度: xx°C 上传: ↑xxKB/s（2026-11-29 序号改 0/1，对齐系统显卡序号）
 // 文本格式与颜色语义全部照抄旧版 C++（scripts/taskbar_monitor_v13.cpp）：
 //   TCol: >=80℃红 #FF5050, >=60℃黄 #FFD232, 其余白
 //   SCol: <1MB/s 白, <5MB/s 蓝 #50A0FF, 其余绿 #50FF78
@@ -21,6 +21,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _topTempColor = "#FFFFFF";
     [ObservableProperty] private string _topUtilValue = "--";
     [ObservableProperty] private string _topCpuValue = "--";
+    // 内存列（2026-11-29 老大要求，位置：显卡与 CPU 之间；百分比行 + 用量行同色）
+    [ObservableProperty] private string _topMemValue = "--";
+    [ObservableProperty] private string _botMemValue = "--";
+    [ObservableProperty] private string _memColor = "#A0A5B4";
     [ObservableProperty] private string _topDownValue = "↓--";
     [ObservableProperty] private string _topDownColor = "#FFFFFF";
 
@@ -37,6 +41,7 @@ public partial class MainViewModel : ObservableObject
     // ---- 显示开关（与 config.json 对应，语义兼容旧版列级显隐）----
     [ObservableProperty] private bool _showGpu0 = true;
     [ObservableProperty] private bool _showGpu1 = true;
+    [ObservableProperty] private bool _showMemory = true;
     [ObservableProperty] private bool _showCpu = true;
     [ObservableProperty] private bool _showNetwork = true;
 
@@ -50,8 +55,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _gpuDual = true;
     [ObservableProperty] private bool _gpuSingle = false;
     [ObservableProperty] private bool _showAnyGpu = true;
-    [ObservableProperty] private string _topGpuLabel = "显卡: 1";
-    [ObservableProperty] private string _botGpuLabel = "显卡: 2";
+    [ObservableProperty] private string _topGpuLabel = "显卡: 0";
+    [ObservableProperty] private string _botGpuLabel = "显卡: 1";
     // 单卡模式行2 紧凑整块（温度+利用率）
     [ObservableProperty] private string _botRow2TempValue = "--";
     [ObservableProperty] private string _botRow2TempColor = "#FFFFFF";
@@ -85,7 +90,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>全部区块都隐藏时，整个悬浮窗也应隐藏。</summary>
-    public bool AllHidden => !ShowGpu0 && !ShowGpu1 && !ShowCpu && !ShowNetwork;
+    public bool AllHidden => !ShowGpu0 && !ShowGpu1 && !ShowMemory && !ShowCpu && !ShowNetwork;
 
     /// <summary>消费一次硬件快照并刷新双行显示。必须在 UI 线程调用（由 App 调度）。</summary>
     public void Update(HardwareState state)
@@ -105,12 +110,12 @@ public partial class MainViewModel : ObservableObject
         if (dual)
         {
             // 双卡：经典双行布局（行1=卡1 全组，行2=卡2 全组）
-            TopGpuLabel = "显卡: 1";
+            TopGpuLabel = "显卡: 0";
             TopGpuValue = mem0;
             TopTempValue = temp0;
             TopTempColor = TempColor(g0?.Temperature);
             TopUtilValue = util0;
-            BotGpuLabel = "显卡: 2";
+            BotGpuLabel = "显卡: 1";
             BotGpuValue = mem1;
             BotTempValue = temp1;
             BotTempColor = TempColor(g1?.Temperature);
@@ -121,7 +126,7 @@ public partial class MainViewModel : ObservableObject
             // 单卡（2026-10-24 第三版定版）：行1 显存，行2 温度+利用率（紧凑整块），
             // 卡1/卡2 同一套布局，靠序号标明卡号
             GpuState? g = ShowGpu1 ? g1 : g0;
-            TopGpuLabel = ShowGpu1 ? "显卡: 2" : "显卡: 1";
+            TopGpuLabel = ShowGpu1 ? "显卡: 1" : "显卡: 0";
             TopGpuValue = MemPair(g);
             BotRow2TempValue = TempStr(g?.Temperature);
             BotRow2TempColor = TempColor(g?.Temperature);
@@ -129,6 +134,10 @@ public partial class MainViewModel : ObservableObject
         }
 
         TopCpuValue = state.CpuUsage is { } cu ? $"{cu:F0}%" : "--";
+        // 内存：行1 百分比、行2 用量，两行数值同色（≤80% 白 / 80~95% 黄 / >95% 红；null 灰）
+        TopMemValue = state.MemoryUsage is { } mu ? $"{mu:F0}%" : "--";
+        BotMemValue = state.MemoryUsedGb is { } u && state.MemoryTotalGb is { } t ? $"{u:F0}/{t:F0}" : "--";
+        MemColor = MemColorOf(state.MemoryUsage);
         TopDownValue = "↓" + SpeedStr(state.DownloadSpeed);
         TopDownColor = SpeedColor(state.DownloadSpeed);
         BotCpuTempValue = state.CpuTemperature is { } ct ? $"{ct:F0}°C" : "N/A";
@@ -142,6 +151,7 @@ public partial class MainViewModel : ObservableObject
     {
         ShowGpu0 = c.ShowGpu0;
         ShowGpu1 = c.ShowGpu1;
+        ShowMemory = c.ShowMemory;
         ShowCpu = c.ShowCpu;
         ShowNetwork = c.ShowNetwork;
         FontSize = c.FontSize;
@@ -174,6 +184,13 @@ public partial class MainViewModel : ObservableObject
     }
 
     private static string UtilStr(int? u) => u is { } v ? $"{v}%" : "--";
+
+    /// <summary>内存色阶（2026-11-29 老大定）：≤80% 白，80~95% 黄，>95% 红；null 灰（规则 5）。</summary>
+    private static string MemColorOf(double? p)
+    {
+        if (p is not { } v) return "#A0A5B4";
+        return v <= 80 ? "#FFFFFF" : v <= 95 ? "#FFD232" : "#FF5050";
+    }
 
     /// <summary>旧版 FS：GB/s、MB/s、KB/s、B/s 自适应。</summary>
     private static string SpeedStr(double b)

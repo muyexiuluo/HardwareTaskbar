@@ -43,6 +43,7 @@
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -70,12 +71,27 @@
             <TextBlock Text="利用率:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopUtilValue}" Style="{StaticResource Value}"/>
         </StackPanel>
+        <!-- 内存列（2026-11-29 老大要求，插在显卡区与 CPU 之间 = col3）：
+             行1 百分比、行2 用量；两行都带完整“内存:”标签，首字对齐，
+             百分比行右侧不补位（列宽取两行较宽者）；数值同色阶（≤80%白/80~95%黄/>95%红） -->
         <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Horizontal" Margin="0,0,6,0"
+                    Visibility="{Binding ShowMemory, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="内存:" Style="{StaticResource Label}"/>
+            <TextBlock Text="{Binding TopMemValue}" Style="{StaticResource Value}"
+                       Foreground="{Binding MemColor}"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal" Margin="0,0,6,0"
+                    Visibility="{Binding ShowMemory, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="内存:" Style="{StaticResource Label}"/>
+            <TextBlock Text="{Binding BotMemValue}" Style="{StaticResource Value}"
+                       Foreground="{Binding MemColor}"/>
+        </StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal" Margin="0,0,6,0"
                     Visibility="{Binding ShowCpu, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="CPU:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopCpuValue}" Style="{StaticResource Value}"/>
         </StackPanel>
-        <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal"
+        <StackPanel Grid.Row="0" Grid.Column="5" Orientation="Horizontal"
                     Visibility="{Binding ShowNetwork, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="下载:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding TopDownValue}" Style="{StaticResource Value}"
@@ -107,13 +123,13 @@
             <TextBlock Text="利用率:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotUtilValue}" Style="{StaticResource Value}"/>
         </StackPanel>
-        <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal" Margin="0,0,6,0"
+        <StackPanel Grid.Row="1" Grid.Column="4" Orientation="Horizontal" Margin="0,0,6,0"
                     Visibility="{Binding ShowCpu, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="CPU温度:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotCpuTempValue}" Style="{StaticResource Value}"
                        Foreground="{Binding BotCpuTempColor}"/>
         </StackPanel>
-        <StackPanel Grid.Row="1" Grid.Column="4" Orientation="Horizontal"
+        <StackPanel Grid.Row="1" Grid.Column="5" Orientation="Horizontal"
                     Visibility="{Binding ShowNetwork, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="上传:" Style="{StaticResource Label}"/>
             <TextBlock Text="{Binding BotUpValue}" Style="{StaticResource Value}"
