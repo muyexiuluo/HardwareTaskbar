@@ -1,7 +1,7 @@
 // 由 大龙虾 于 2026-09-04 创建，用于 HardwareTaskbar 主悬浮窗 ViewModel
 // 2026-09-04 恢复旧版款式（老大 18:04 明确要求）：双行五列——
-//   行1: 显卡: 0  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU: x%   下载: ↓xxKB/s
-//   行2: 显卡: 1  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU温度: xx°C 上传: ↑xxKB/s（2026-11-29 序号改 0/1，对齐系统显卡序号）
+//   行1: 显卡0:  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU: x%   下载: ↓xxKB/s
+//   行2: 显卡1:  x.xG/xx.xG  温度: xx°C  利用率: x%  CPU温度: xx°C 上传: ↑xxKB/s（2026-11-29 序号改 0/1 对齐系统；冒号在序号后，老大 16:38 拍板）
 // 文本格式与颜色语义全部照抄旧版 C++（scripts/taskbar_monitor_v13.cpp）：
 //   TCol: >=80℃红 #FF5050, >=60℃黄 #FFD232, 其余白
 //   SCol: <1MB/s 白, <5MB/s 蓝 #50A0FF, 其余绿 #50FF78
@@ -55,8 +55,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _gpuDual = true;
     [ObservableProperty] private bool _gpuSingle = false;
     [ObservableProperty] private bool _showAnyGpu = true;
-    [ObservableProperty] private string _topGpuLabel = "显卡: 0";
-    [ObservableProperty] private string _botGpuLabel = "显卡: 1";
+    [ObservableProperty] private string _topGpuLabel = "显卡0:";
+    [ObservableProperty] private string _botGpuLabel = "显卡1:";
     // 单卡模式行2 紧凑整块（温度+利用率）
     [ObservableProperty] private string _botRow2TempValue = "--";
     [ObservableProperty] private string _botRow2TempColor = "#FFFFFF";
@@ -110,12 +110,12 @@ public partial class MainViewModel : ObservableObject
         if (dual)
         {
             // 双卡：经典双行布局（行1=卡1 全组，行2=卡2 全组）
-            TopGpuLabel = "显卡: 0";
+            TopGpuLabel = "显卡0:";
             TopGpuValue = mem0;
             TopTempValue = temp0;
             TopTempColor = TempColor(g0?.Temperature);
             TopUtilValue = util0;
-            BotGpuLabel = "显卡: 1";
+            BotGpuLabel = "显卡1:";
             BotGpuValue = mem1;
             BotTempValue = temp1;
             BotTempColor = TempColor(g1?.Temperature);
@@ -126,7 +126,7 @@ public partial class MainViewModel : ObservableObject
             // 单卡（2026-10-24 第三版定版）：行1 显存，行2 温度+利用率（紧凑整块），
             // 卡1/卡2 同一套布局，靠序号标明卡号
             GpuState? g = ShowGpu1 ? g1 : g0;
-            TopGpuLabel = ShowGpu1 ? "显卡: 1" : "显卡: 0";
+            TopGpuLabel = ShowGpu1 ? "显卡1:" : "显卡0:";
             TopGpuValue = MemPair(g);
             BotRow2TempValue = TempStr(g?.Temperature);
             BotRow2TempColor = TempColor(g?.Temperature);
