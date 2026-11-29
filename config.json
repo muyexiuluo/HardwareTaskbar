@@ -4,7 +4,9 @@
   "ShowGpu1": true,
   "ShowCpu": true,
   "ShowNetwork": true,
-  "FontSize": 13.0,
-  "StartWithWindows": false,
-  "HideOnFullscreen": false
+  "FontSize": 14.0,
+  "StartWithWindows": true,
+  "HideOnFullscreen": false,
+  "FullscreenDragLeft": 2035.7,
+  "FullscreenDragTop": 22.7
 }

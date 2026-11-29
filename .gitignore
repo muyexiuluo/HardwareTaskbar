@@ -16,3 +16,6 @@ config.json.orig
 # Windows 系统垃圾
 Thumbs.db
 Desktop.ini
+
+# 编辑器残留
+.serena/
