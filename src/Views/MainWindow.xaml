@@ -36,6 +36,9 @@
             <Setter Property="Margin" Value="5,0,0,0"/>
         </Style>
     </Window.Resources>
+    <!-- 2026-12-30 整块文字命中区：代码在可拖状态下把 Background 设为 alpha=1/255 的透明底，
+         让整个文字区域（含 14,3 内边距）成为一块可命中区域；非可拖状态保持透明穿透。 -->
+    <Border x:Name="TextHitArea" Background="{x:Null}">
     <Grid Margin="14,3" VerticalAlignment="Center">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -136,4 +139,5 @@
                        Foreground="{Binding BotUpColor}"/>
         </StackPanel>
     </Grid>
+    </Border>
 </Window>

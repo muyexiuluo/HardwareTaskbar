@@ -15,8 +15,10 @@ using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using HardwareTaskbar.ViewModels;
+using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
 
 namespace HardwareTaskbar.Views;
@@ -206,6 +208,38 @@ public partial class MainWindow : Window
     private bool _dragging;
     private Point _dragGrabOffset; // 按下点相对窗口左上角的偏移（DIP）
 
+    // 整块文字区域的"透明命中底"：alpha=1/255，肉眼不可见。
+    // 分层窗口按逐像素 alpha 做命中测试：alpha=0 鼠标穿透到下层，alpha>0 才交给本窗口；
+    // 任务栏态和全屏态都铺上它：鼠标落在文字区域任意位置都能命中（不是只有字形像素）。
+    private static readonly SolidColorBrush HitBrush = CreateHitBrush();
+    private static SolidColorBrush CreateHitBrush()
+    {
+        var b = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        b.Freeze();
+        return b;
+    }
+
+    // 三态手型（2026-12-30 老大给图定版）：
+    //   任务栏不可拖 = 小手指针；全屏可拖悬停 = 张开手掌；按住/拖动 = 握拳（手指短）。
+    // 随程序发布在 Assets/Cursors/*.cur（Cursor(string,true) 按 DPI 选帧）；
+    // 文件缺失/加载失败退回系统手型，不影响拖动。
+    private static readonly Cursor PointerCursor = LoadCursorFile("hand-pointer.cur") ?? Cursors.Hand;
+    private static readonly Cursor OpenHandCursor = LoadCursorFile("hand-open.cur") ?? Cursors.Hand;
+    private static readonly Cursor GrabCursor = LoadCursorFile("hand-grab.cur") ?? Cursors.Hand;
+
+    private static Cursor? LoadCursorFile(string fileName)
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Cursors", fileName);
+            return File.Exists(path) ? new Cursor(path, true) : null; // true = 按系统光标大小/DPI 选帧
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>全屏可见态（不隐藏时）：位置由记住的拖动位置接管，可拖动。</summary>
     public bool FullscreenDragMode => !HideOnFullscreen && FullscreenActive;
 
@@ -263,6 +297,7 @@ public partial class MainWindow : Window
         MouseLeftButtonDown += OnLButtonDown;
         MouseMove += OnMouseMove;
         MouseLeftButtonUp += OnMouseUp;
+        LostMouseCapture += OnMouseCaptureLost;
     }
 
     private void BuildContextMenu()
@@ -307,6 +342,8 @@ public partial class MainWindow : Window
     /// <summary>把窗口嵌到当前任务栏条内、右对齐锚定托盘区（屏幕底边或顶边，随任务栏位置）。</summary>
     private void Reposition()
     {
+        UpdateHitRegionAndCursor();
+
         // 隐身：不定位、不强制显示（2026-09-04 修复：原来看门狗每 150ms 见窗口隐藏就强制
         // Visibility=Visible，把托盘"隐身"秒撤销，表现为点隐身不消失）
         if (_stealth) return;
@@ -466,6 +503,24 @@ public partial class MainWindow : Window
         SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
+    /// <summary>更新整块文字区域的命中底和三态光标。隐身态清空，其余状态命中区常开。</summary>
+    private void UpdateHitRegionAndCursor()
+    {
+        bool canDrag = FullscreenDragMode && !_stealth;
+        if (_stealth)
+        {
+            TextHitArea.Background = null;
+            Cursor = null;
+            return;
+        }
+        // TextHitArea 包住整个 Grid（含 Grid 的 14,3 内边距），就是整块文字区域。
+        // 用非零 alpha 的透明底让它参与分层窗口命中测试；1/255 肉眼不可见。
+        // 普通任务栏也常开：这样非全屏时悬停才能显示第一种"指针手"。
+        TextHitArea.Background = HitBrush;
+        // 光标挂在 Window 上：文字区域内的字形/空隙/内边距命中后都用这里的状态。
+        Cursor = canDrag ? (_dragging ? GrabCursor : OpenHandCursor) : PointerCursor;
+    }
+
     /// <summary>重显脉冲：完整走 WPF Hide→Show→Activate 路径。
     /// 窗口在任务栏区域内首次 Show 时 DWM 不合成内容（空白透明，数据到了也不画），
     /// 必须一次完整重显才合成（与手动"暂停→取消"同原理）。启动后由 App 首帧调用两次。</summary>
@@ -499,13 +554,19 @@ public partial class MainWindow : Window
         return 1.0;
     }
 
-    // ---- 全屏拖动鼠标处理（2026-11-01；窗口 WS_EX_NOACTIVATE + 逐像素 alpha：
-    //      只有可见像素处能命中，空白透明区点不到，正好只"抓住窗口本体"拖动）----
+    // ---- 全屏拖动鼠标处理（2026-11-01；2026-12-30 三态手型：
+    //      任务栏不可拖 = 指针手；全屏可拖悬停 = 张手；按住/拖动 = 握拳）----
     private void OnLButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // 只在全屏可见态允许拖（非全屏/隐身/隐藏时保持原"不许拖"语义）
+        // 只在全屏可见态允许拖（非全屏/隐身/隐藏时保持原"不许拖"语义）；
+        // 此时整块文字区域都已由 UpdateHitRegionAndCursor 打开命中，按下位置不必落在字形上
         if (!FullscreenDragMode || _stealth) return;
         _dragging = true;
+        // 抓握光标：Window.Cursor 与全局 OverrideCursor 双保险，按住瞬间从张手切握拳，
+        // 拖动到窗口外也保持握拳（ReleaseMouseCapture 前一直有效）
+        Cursor = GrabCursor;
+        Mouse.OverrideCursor = GrabCursor;
+        Mouse.UpdateCursor();
         // 抓取偏移 = 抓取点在窗口坐标系（DIP）内的位置，全程只用窗口相对量：
         // PointToScreen 在 Per-Monitor V2 下返回物理像素，与 Left/Top（虚拟屏 DIP）不同系，
         // 混用在非 100% 缩放下拖动不 1:1 跟手。
@@ -533,15 +594,33 @@ public partial class MainWindow : Window
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
+        EndDrag(rememberPosition: true);
+    }
+
+    /// <summary>鼠标捕获被系统打断（Alt+Tab/窗口隐藏等）时也要复位抓握光标与拖动状态。</summary>
+    private void OnMouseCaptureLost(object sender, MouseEventArgs e)
+    {
+        EndDrag(rememberPosition: true);
+    }
+
+    private void EndDrag(bool rememberPosition)
+    {
         if (!_dragging) return;
         _dragging = false;
+        Mouse.OverrideCursor = null; // 抓握态只在按住期间
         if (IsMouseCaptured) ReleaseMouseCapture();
         var hu = new WindowInteropHelper(this).Handle;
         if (hu != IntPtr.Zero) ReleaseCapture();
-        // 立即同步内存记住位置：App 看门狗回写 config 有最长 1s 延迟，
-        // 不同步的话松手后下一次 tick 会用旧位置把窗口拽回去闪一下
-        FullscreenDragPos = (Left, Top);
-        WriteDragPosFile(); // 持久化：App 看门狗消费后合并进 config.json
+        if (rememberPosition)
+        {
+            // 立即同步内存记住位置：App 看门狗回写 config 有最长 1s 延迟，
+            // 不同步的话松手后下一次 tick 会用旧位置把窗口拽回去闪一下
+            FullscreenDragPos = (Left, Top);
+            WriteDragPosFile(); // 持久化：App 看门狗消费后合并进 config.json
+        }
+        // 松手/失焦后恢复悬停张手（或非可拖态的无手型）
+        UpdateHitRegionAndCursor();
+        Mouse.UpdateCursor();
     }
 
     /// <summary>把当前拖动位置写入 hwtb-drag.txt 控制文件（exe 同目录，

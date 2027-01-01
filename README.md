@@ -62,6 +62,7 @@ exe 同目录下的 `config.json`，修改后立即生效（外部编辑同样�
 ├── HardwareTaskbar.exe   ← 直接运行（framework-dependent，需装 .NET 8 Desktop Runtime）
 ├── *.dll                 运行时依赖（LHM、RAMSPDToolkit-NDD、DiskInfoToolkit、HidSharp 等）
 ├── config.json           运行时配置（见上表）
+├── Assets/Cursors/       三态光标（任务栏指针手 / 全屏张手 / 按下握拳，缺失时回退系统手型）
 ├── 示例图/               展示截图
 ├── src/                  源码工程（MVVM：Services / Models / ViewModels / Views）
 └── thirdparty/librehwmonitor/   LHM 0.9.6 已打补丁源码（bin\Release\x64\net8.0 为构建产物）

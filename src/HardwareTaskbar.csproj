@@ -13,7 +13,7 @@
     <AssemblyName>HardwareTaskbar</AssemblyName>
     <RootNamespace>HardwareTaskbar</RootNamespace>
     <ApplicationManifest>App.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -52,6 +52,23 @@
     <!-- 默认配置：发布到 exe 同级根目录（config.json 三件套之一） -->
     <Content Include="Config\config.json" Link="config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 2026-12-30 三态光标：任务栏=指针手，全屏可拖=张手，按下/拖动=握拳；
+         发布为 exe 同级 Assets\Cursors\*.cur，由 MainWindow 用 Cursor(filePath, true) 加载（按 DPI 选帧） -->
+    <Content Include="Assets\Cursors\hand-pointer.cur">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="Assets\Cursors\hand-open.cur">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="Assets\Cursors\hand-grab.cur">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
 
